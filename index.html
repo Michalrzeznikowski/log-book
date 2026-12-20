@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d131c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Logbook">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Pilot logbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --bg:light-dark(#ffffff,#0d131c);--panel:light-dark(#f4f6f9,#151e2b);--line:light-dark(#dde3ea,#263345);
+ --ink:light-dark(#0f1b2d,#e8eef6);--muted:light-dark(#5b6b80,#93a3b8);
+ --mag:light-dark(#b0186a,#ff5fa8);--blue:light-dark(#1f6f8b,#5fc3e4);
+ --ok:light-dark(#1d7a46,#4fd18b);--bad:light-dark(#b42318,#ff7a6b);--warn:light-dark(#a15c07,#ffb547)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.num{font-family:"Barlow Condensed",Barlow,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;padding-top:env(safe-area-inset-top);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar{max-width:980px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px}
+.bar h1{margin:0;font-size:26px;line-height:1.05;letter-spacing:.01em;flex:1}
+.bar h1 span{color:var(--mag)}
+.add{background:var(--mag);color:#fff;border:0;border-radius:12px;padding:10px 16px;font-weight:600;min-height:44px}
+nav{max-width:980px;margin:0 auto;display:flex;padding:0 8px}
+nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:10px 4px;font-weight:600;color:var(--muted);min-height:44px}
+nav button[aria-selected=true]{color:var(--ink);border-color:var(--mag)}
+#store{font-size:13px;color:var(--muted);text-align:center;padding:4px 16px}
+#store.warn{color:var(--warn)}
+</style>
+<header>
+  <div class="bar"><h1>Pilot <span>logbook</span></h1><button class="add" id="addBtn">+ Flight</button></div>
+  <nav role="tablist">
+    <button role="tab" aria-selected="true" data-tab="home">Currency</button>
+    <button role="tab" aria-selected="false" data-tab="flights">Flights</button>
+    <button role="tab" aria-selected="false" data-tab="totals">Totals</button>
+  </nav>
+  <div id="store">Loading your logbook…</div>
+</header>
+
+<style>
+main{max-width:980px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+section[hidden]{display:none}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-bottom:18px}
+.big{background:var(--panel);border-radius:16px;padding:16px}
+.big .num{font-size:52px;line-height:1;font-weight:700}
+.big small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:4px}
+.card h3{margin:0;font-size:15px;font-weight:600}
+.state{font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700;line-height:1.1}
+.state.ok{color:var(--ok)}.state.bad{color:var(--bad)}.state.warn{color:var(--warn)}.state.none{color:var(--muted)}
+.card p{margin:0;font-size:14px;color:var(--muted)}
+.meter{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--blue)}
+h2{font-size:22px;margin:22px 0 10px}
+.dates{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.dates label{display:grid;gap:4px;font-size:14px;color:var(--muted)}
+.empty{background:var(--panel);border-radius:16px;padding:22px;text-align:center}
+.empty p{margin:6px 0 0;color:var(--muted)}
+.foot{font-size:13px;color:var(--muted);margin-top:18px}
+</style>
+<main>
+<section id="home">
+  <div class="hero">
+    <div class="big"><div class="num" id="hTotal">0.0</div><small>total hours</small></div>
+    <div class="big"><div class="num" id="h90">0.0</div><small>hours, last 90 days</small></div>
+  </div>
+  <div id="noFlights" class="empty" hidden><strong>No flights yet.</strong><p>Tap “+ Flight” to log your first one, or bring in your paper logbook with a photo.</p><p><button class="ghost scanbtn" id="scanBtn2">Scan paper logbook</button></p></div>
+  <h2>Passengers</h2>
+  <div class="cards" id="paxCards"></div>
+  <h2>Instrument</h2>
+  <div class="cards" id="ifrCards"></div>
+  <h2>Flight review and medical</h2>
+  <div class="cards" id="docCards"></div>
+  <div class="dates" style="margin-top:12px">
+    <label>Last flight review<input type="date" id="frDate"></label>
+    <label>Medical expires (last day)<input type="date" id="medDate"></label>
+  </div>
+  <p class="foot">Currency follows 14 CFR 61.56 and 61.57 as most pilots apply them. Passenger currency counts landings in the same category and class. IFR counts approaches and holds; intercepting and tracking courses aren't tracked here. Always check the regulations before you fly.</p>
+</section>
+
+<style>
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tools input{flex:1 1 200px}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;font-size:16px;width:100%}
+.ghost{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-height:44px;font-weight:600}
+.list{display:grid;gap:8px}
+.fl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 14px;align-items:center;text-align:left;width:100%;
+  background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.fl:hover{border-color:var(--blue)}
+.fl .d{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:18px;line-height:1.05;text-align:center;color:var(--mag)}
+.fl .d small{display:block;font-size:12px;color:var(--muted);font-family:Barlow,sans-serif;font-weight:500}
+.fl .r{font-weight:600;overflow-wrap:anywhere}
+.fl .m{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.fl .t{font-family:"Barlow Condensed",sans-serif;font-size:24px;font-weight:700}
+.sumline{font-size:14px;color:var(--muted);margin:10px 2px}
+</style>
+<section id="flights" hidden>
+  <div class="tools">
+    <input type="search" id="q" placeholder="Search aircraft, ident, airport, remarks" aria-label="Search flights">
+    <button class="ghost scanbtn" id="scanBtn">Scan paper logbook</button>
+    <button class="ghost" id="csvBtn">Export CSV</button>
+    <button class="ghost" id="impBtn">Import CSV</button>
+    <input type="file" id="impFile" accept=".csv,text/csv" hidden>
+  </div>
+  <div class="sumline" id="listSum"></div>
+  <div class="list" id="list"></div>
+</section>
+
+<style>
+.tt{width:100%;border-collapse:collapse;font-size:15px}
+.tt td,.tt th{padding:9px 6px;border-bottom:1px solid var(--line);text-align:right}
+.tt th{color:var(--muted);font-weight:500;font-size:13px}
+.tt td:first-child,.tt th:first-child{text-align:left}
+.tt td.n{font-family:"Barlow Condensed",sans-serif;font-size:19px;font-weight:600}
+.scroll{overflow-x:auto}
+</style>
+<section id="totals" hidden>
+  <div class="scroll"><table class="tt" id="tt"></table></div>
+  <h2>By aircraft</h2>
+  <div class="scroll"><table class="tt" id="byAc"></table></div>
+</section>
+</main>
+
+<style>
+dialog{border:0;border-radius:18px;padding:0;width:min(720px,100vw - 16px);max-height:calc(100vh - 16px);background:var(--bg);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0 / .45)}
+.dh{position:sticky;top:0;background:var(--bg);display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);z-index:2}
+.dh h2{margin:0;flex:1;font-size:24px}
+.form{padding:14px 16px 20px;display:grid;gap:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.grid.w{grid-template-columns:repeat(auto-fill,minmax(200px,1fr))}
+.f{display:grid;gap:4px;font-size:13px;color:var(--muted)}
+.f .row{display:flex;gap:6px}
+.fill{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:0 10px;min-height:44px;font-size:13px;font-weight:600;color:var(--blue)}
+.grp{font-family:"Barlow Condensed",sans-serif;font-size:17px;font-weight:700;margin:4px 0 -4px;color:var(--ink)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.save{background:var(--mag);color:#fff;border:0;border-radius:12px;padding:12px 20px;font-weight:600;min-height:44px}
+.del{background:none;border:1px solid var(--bad);color:var(--bad);border-radius:12px;padding:12px 16px;font-weight:600;min-height:44px}
+.err{color:var(--bad);font-size:14px;margin:0}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20}
+#toast.show{opacity:1}
+</style>
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <div class="dh"><h2 id="dlgTitle">New flight</h2><button class="ghost" id="cancelBtn" type="button">Close</button></div>
+  <form class="form" id="form" novalidate>
+    <div class="grid">
+      <label class="f">Date<input type="date" id="f_date" required></label>
+      <label class="f">Aircraft (make/model)<input id="f_type" list="dl_type" placeholder="C172" autocomplete="off"></label>
+      <label class="f">Ident<input id="f_ident" list="dl_ident" placeholder="N12345" autocomplete="off"></label>
+      <label class="f">Category/class<select id="f_cls"><option>ASEL</option><option>AMEL</option><option>ASES</option><option>AMES</option><option>Helicopter</option><option>Glider</option><option>Sim/FTD</option></select></label>
+      <label class="f">From<input id="f_from" placeholder="KLOT" autocomplete="off"></label>
+      <label class="f">To<input id="f_to" placeholder="KDPA" autocomplete="off"></label>
+    </div>
+    <label class="f">Route<input id="f_route" placeholder="Via points (optional)" autocomplete="off"></label>
+
+    <div class="grp">Time (hours)</div>
+    <div class="grid" id="timeGrid"></div>
+
+    <div class="grp">Landings and approaches</div>
+    <div class="grid">
+      <label class="f">Day landings<input type="number" inputmode="numeric" min="0" step="1" id="f_dayLdg"></label>
+      <label class="f">Night landings (full stop)<input type="number" inputmode="numeric" min="0" step="1" id="f_nightLdg"></label>
+      <label class="f">Approaches<input type="number" inputmode="numeric" min="0" step="1" id="f_appr"></label>
+      <label class="f">Holds<input type="number" inputmode="numeric" min="0" step="1" id="f_holds"></label>
+    </div>
+
+    <div class="grid w">
+      <label class="f">Instructor (name, cert #)<input id="f_cfi" autocomplete="off"></label>
+    </div>
+    <label class="f">Remarks<textarea id="f_rmk" rows="3" placeholder="Maneuvers, endorsements, notes"></textarea></label>
+    <p class="err" id="err" hidden></p>
+    <div class="acts"><button class="save" type="submit" id="saveBtn">Save flight</button><button class="del" type="button" id="delBtn" hidden>Delete</button></div>
+  </form>
+</dialog>
+<style>
+.scanbtn{border-color:var(--mag);color:var(--mag)}
+.scanset{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tips{margin:0;padding-left:18px;font-size:14px;color:var(--muted)}
+.tips li{margin:2px 0}
+.shoot{background:var(--mag);color:#fff;border:0;border-radius:12px;padding:14px 18px;font-weight:600;min-height:48px;width:100%;font-size:17px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.status{background:var(--panel);border-radius:12px;padding:12px 14px;font-size:15px}
+.status.bad{color:var(--bad)}
+.rv{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px}
+.rv.dup{opacity:.7}
+.rv .top{display:flex;gap:10px;align-items:center}
+.rv .top input[type=checkbox]{width:24px;height:24px;min-height:0;flex:none}
+.rv .top .r{flex:1;font-weight:600;overflow-wrap:anywhere}
+.rv .top .t{font-family:"Barlow Condensed",sans-serif;font-size:22px;font-weight:700}
+.flag{font-size:13px;color:var(--warn)}
+.rv details summary{cursor:pointer;font-size:14px;color:var(--blue);font-weight:600;padding:4px 0}
+.rv .g{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:6px}
+.rv .g label{display:grid;gap:2px;font-size:12px;color:var(--muted)}
+.rv .g label.wide{grid-column:1/-1}
+.rv .g input{min-height:40px;padding:6px 8px}
+.rv .g input.unsure{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.scanfoot{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.linkbtn{background:none;border:0;padding:0;color:var(--blue);text-decoration:underline;font-size:inherit;min-height:0}
+.scanfoot span{flex:1;font-size:14px;color:var(--muted)}
+</style>
+<dialog id="scanDlg" aria-labelledby="scanTitle">
+  <div class="dh"><h2 id="scanTitle">Scan paper logbook</h2><button class="ghost" id="scanClose" type="button">Close</button></div>
+  <div class="form">
+    <div id="keyBox" hidden>
+      <p style="margin:0 0 8px">Photo scanning uses Claude through your own Anthropic API key. You pay Anthropic per scan, at their API prices. <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">Get a key</a>, and set a monthly spend limit there.</p>
+      <label class="f">Anthropic API key<input type="password" id="apiKey" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="sk-ant-..."></label>
+      <p class="tips" style="padding:0;list-style:none;margin:8px 0">The key is saved only in this app on this phone, and is sent only to Anthropic. Anyone who can open this app on your phone can use it.</p>
+      <button class="save" id="saveKey" type="button">Save key</button>
+    </div>
+    <div id="scanStep1">
+      <ol class="tips">
+        <li>Lay the logbook flat in good light and fit <b>both facing pages</b> in one photo, so each flight's whole line is visible.</li>
+        <li>Up to <span id="maxImgs">a few</span> photos at a time. Each is read and checked before anything is saved.</li>
+      </ol>
+      <div class="scanset" style="margin-top:12px">
+        <label class="f">Year of these pages<input type="number" id="scanYear" inputmode="numeric" min="1940" max="2100"></label>
+        <label class="f">Usual category/class<select id="scanCls"><option>ASEL</option><option>AMEL</option><option>ASES</option><option>AMES</option><option>Helicopter</option><option>Glider</option></select></label>
+      </div>
+      <p style="margin:12px 0 0"><button class="shoot" id="shootBtn" type="button">Take or choose photos</button></p>
+      <p class="tips" style="padding:0;list-style:none;margin:8px 0 0">Using your API key. <button type="button" class="linkbtn" id="forgetKey">Remove key from this phone</button></p>
+      <input type="file" id="scanFile" accept="image/*" multiple hidden>
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="status" id="scanStatus" hidden></div>
+    <div id="pageCheck" class="status" hidden></div>
+    <div class="list" id="review"></div>
+  </div>
+  <div class="scanfoot" id="scanFoot" hidden><span id="scanCount"></span><button class="ghost" id="stopBtn" type="button" hidden>Stop</button><button class="ghost" id="againBtn" type="button">Scan more</button><button class="save" id="importBtn" type="button">Save flights</button></div>
+</dialog>
+<datalist id="dl_type"></datalist><datalist id="dl_ident"></datalist>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const TIMES = [["total","Total"],["pic","PIC"],["dual","Dual received"],["solo","Solo"],["sic","SIC"],["xc","Cross-country"],["night","Night"],["actual","Actual instrument"],["hood","Simulated (hood)"],["sim","Sim/FTD"],["ground","Ground training"]];
+const COUNTS = [["dayLdg","Day landings"],["nightLdg","Night landings"],["appr","Approaches"],["holds","Holds"]];
+const FILLABLE = new Set(["pic","dual","solo","sic","xc","night","actual","hood"]);
+
+// ---------- time fields ----------
+$("timeGrid").innerHTML = TIMES.map(([k,l]) => `<label class="f">${l}<span class="row"><input type="number" inputmode="decimal" min="0" step="0.1" id="f_${k}">${FILLABLE.has(k)?`<button type="button" class="fill" data-fill="${k}" aria-label="Set ${l} to total">= Total</button>`:""}</span></label>`).join("");
+document.addEventListener("click", e => { const b = e.target.closest("[data-fill]"); if(!b) return; $("f_"+b.dataset.fill).value = $("f_total").value; });
+
+// ---------- dates ----------
+const pad = n => String(n).padStart(2,"0");
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse = s => { const [y,m,d] = String(s).split("-").map(Number); return new Date(y, m-1, d); };
+const today = () => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate()); };
+const addDays = (d,n) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+n);
+const endOfMonth = (d, plus) => new Date(d.getFullYear(), d.getMonth()+plus+1, 0);
+const nice = d => d.toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"});
+const daysBetween = (a,b) => Math.round((b - a) / 864e5);
+
+// ---------- state + storage ----------
+let flights = [];       // {id, date, type, ident, cls, from, to, route, total..., cfi, rmk}
+let settings = {};      // {fr, med}
+let store = null;       // {saveFlight, deleteFlight, saveSettings}
+const LS = "pilotlog.v1";
+
+function setStoreNote(text, warn){ const s = $("store"); s.textContent = text; s.className = warn ? "warn" : ""; }
+
+function localStore(){
+  const load = () => { try{ return JSON.parse(localStorage.getItem(LS)) || {flights:[],settings:{}}; }catch(e){ return {flights:[],settings:{}}; } };
+  const persist = () => { try{ localStorage.setItem(LS, JSON.stringify({flights, settings})); }catch(e){} };
+  const d = load(); flights = d.flights || []; settings = d.settings || {};
+  render();
+  return {
+    saveFlight: f => { const i = flights.findIndex(x => x.id === f.id); if(i >= 0) flights[i] = f; else flights.push(f); persist(); render(); return Promise.resolve(); },
+    deleteFlight: id => { flights = flights.filter(x => x.id !== id); persist(); render(); return Promise.resolve(); },
+    saveSettings: s => { settings = s; persist(); render(); return Promise.resolve(); }
+  };
+}
+
+function connect(){
+  store = localStore();
+  try{ if(navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}
+  const last = settings.lastBackup ? `Last backup ${nice(parse(settings.lastBackup))}.` : "Not backed up yet.";
+  setStoreNote(`Saved on this phone. ${last} Export a CSV now and then as a backup.`, !settings.lastBackup && flights.length > 0);
+}
+
+// ---------- calculations ----------
+const n = v => Number(v) || 0;
+const sum = (arr, k) => arr.reduce((a,f) => a + n(f[k]), 0);
+const sorted = () => flights.slice().sort((a,b) => b.date.localeCompare(a.date) || (b.created||0) - (a.created||0));
+
+// When does landing currency run out? Walk back from the newest flight until 3 landings.
+function landingCurrency(list, key){
+  let c = 0;
+  for(const f of list){ c += n(f[key==="any" ? "dayLdg" : key]) + (key==="any" ? n(f.nightLdg) : 0);
+    if(c >= 3) return addDays(parse(f.date), 90); }
+  return null;
+}
+// IFR: 6 approaches + holding in the 6 calendar months before the month of flight.
+function ifrCurrency(list){
+  let a = 0, h = 0;
+  for(const f of list){ a += n(f.appr); h += n(f.holds);
+    if(a >= 6 && h >= 1) return endOfMonth(parse(f.date), 6); }
+  return null;
+}
+
+// ---------- render ----------
+function stateCard(title, until, detail, progress){
+  const t = today(); let cls = "none", word = "Not current";
+  if(until){ const left = daysBetween(t, until);
+    if(left < 0){ cls = "bad"; word = "Lapsed " + nice(until); }
+    else { cls = left <= 14 ? "warn" : "ok"; word = "Current to " + nice(until); } }
+  else cls = "bad";
+  return `<div class="card"><h3>${esc(title)}</h3><div class="state ${cls}">${esc(word)}</div><p>${esc(detail)}</p>${progress!=null?`<div class="meter"><i style="width:${Math.min(100,progress*100)}%"></i></div>`:""}</div>`;
+}
+function render(){
+  const t = today(), list = sorted();
+  const since = d => list.filter(f => parse(f.date) >= d);
+  $("hTotal").textContent = sum(flights,"total").toFixed(1);
+  $("h90").textContent = sum(since(addDays(t,-90)),"total").toFixed(1);
+  $("noFlights").hidden = flights.length > 0;
+
+  // passengers, per category/class
+  const classes = [...new Set(list.map(f => f.cls).filter(c => c && c !== "Sim/FTD"))];
+  if(!classes.length) classes.push("ASEL");
+  $("paxCards").innerHTML = classes.map(c => {
+    const l = list.filter(f => f.cls === c), w = since(addDays(t,-90)).filter(f => f.cls === c);
+    const day = sum(w,"dayLdg") + sum(w,"nightLdg"), night = sum(w,"nightLdg");
+    return stateCard(`${c} · day`, landingCurrency(l,"any"), `${day} of 3 landings in the last 90 days`, day/3) +
+           stateCard(`${c} · night`, landingCurrency(l,"nightLdg"), `${night} of 3 night full-stop landings in 90 days`, night/3);
+  }).join("");
+
+  // IFR
+  const winStart = new Date(t.getFullYear(), t.getMonth()-6, 1);
+  const iw = since(winStart), ap = sum(iw,"appr"), ho = sum(iw,"holds");
+  const ifrUntil = ifrCurrency(list);
+  let ifrNote = `${ap} of 6 approaches and ${ho} of 1 hold since ${nice(winStart)}`;
+  if(ifrUntil && daysBetween(t, ifrUntil) < 0){
+    const grace = endOfMonth(ifrUntil, 6);
+    ifrNote += daysBetween(t, grace) >= 0 ? `. Until ${nice(grace)} you can regain it with a safety pilot or in a sim.` : `. Past the 6-month grace period: an IPC is needed.`;
+  }
+  $("ifrCards").innerHTML = stateCard("IFR", ifrUntil, ifrNote, Math.min(ap/6, ho>=1?1:0.99));
+
+  // flight review + medical
+  const fr = settings.fr ? endOfMonth(parse(settings.fr), 24) : null;
+  const med = settings.med ? parse(settings.med) : null;
+  $("docCards").innerHTML =
+    (fr ? stateCard("Flight review", fr, `Last review ${nice(parse(settings.fr))}. Due by the end of the 24th month.`) : `<div class="card"><h3>Flight review</h3><div class="state none">Add your date</div><p>Enter the date of your last flight review below.</p></div>`) +
+    (med ? stateCard("Medical", med, "Expiry date you entered.") : `<div class="card"><h3>Medical</h3><div class="state none">Add your date</div><p>Enter the last day your medical is valid below.</p></div>`);
+  if(document.activeElement !== $("frDate")) $("frDate").value = settings.fr || "";
+  if(document.activeElement !== $("medDate")) $("medDate").value = settings.med || "";
+
+  renderList(); renderTotals(); fillDatalists();
+}
+
+function renderList(){
+  const q = $("q").value.trim().toLowerCase();
+  const list = sorted().filter(f => !q || [f.type,f.ident,f.from,f.to,f.route,f.rmk,f.cfi,f.cls].join(" ").toLowerCase().includes(q));
+  $("listSum").textContent = flights.length ? `${list.length} flight${list.length===1?"":"s"} · ${sum(list,"total").toFixed(1)} hours` : "";
+  $("list").innerHTML = list.length ? list.map(f => {
+    const d = parse(f.date);
+    const route = [f.from, f.route, f.to].filter(Boolean).join(" → ") || "Local";
+    const tags = [f.type, f.ident, f.cls].filter(Boolean).join(" · ");
+    const extra = [n(f.night)?`night ${n(f.night).toFixed(1)}`:"", n(f.xc)?`XC ${n(f.xc).toFixed(1)}`:"", n(f.actual)+n(f.hood)?`inst ${(n(f.actual)+n(f.hood)).toFixed(1)}`:"", n(f.dayLdg)+n(f.nightLdg)?`${n(f.dayLdg)+n(f.nightLdg)} ldg`:"", n(f.appr)?`${n(f.appr)} appr`:""].filter(Boolean).join(" · ");
+    return `<button class="fl" data-id="${esc(f.id)}"><span class="d">${esc(d.toLocaleDateString(undefined,{month:"short",day:"numeric"}))}<small>${d.getFullYear()}</small></span><span><span class="r">${esc(route)}</span><br><span class="m">${esc(tags)}${extra?" · "+esc(extra):""}</span></span><span class="t">${n(f.total||f.sim).toFixed(1)}</span></button>`;
+  }).join("") : `<div class="empty"><strong>${flights.length?"No matches":"No flights yet"}</strong><p>${flights.length?"Try another search.":"Tap “+ Flight” to add one."}</p></div>`;
+}
+
+function renderTotals(){
+  const t = today(), list = sorted();
+  const cols = [["All time", list], ["Last 12 mo", list.filter(f => parse(f.date) >= new Date(t.getFullYear()-1,t.getMonth(),t.getDate()))], ["90 days", list.filter(f => parse(f.date) >= addDays(t,-90))], ["30 days", list.filter(f => parse(f.date) >= addDays(t,-30))]];
+  const rows = TIMES.concat(COUNTS);
+  $("tt").innerHTML = `<tr><th></th>${cols.map(c=>`<th>${c[0]}</th>`).join("")}</tr>` + rows.map(([k,l]) => {
+    const isCount = COUNTS.some(c => c[0]===k);
+    return `<tr><td>${l}</td>${cols.map(c=>`<td class="n">${isCount ? sum(c[1],k) : sum(c[1],k).toFixed(1)}</td>`).join("")}</tr>`;
+  }).join("");
+  const by = {};
+  list.forEach(f => { const k = f.type || "Unknown"; (by[k] ||= {h:0,n:0,last:f.date}); by[k].h += n(f.total); by[k].n++; });
+  const ent = Object.entries(by).sort((a,b) => b[1].h - a[1].h);
+  $("byAc").innerHTML = ent.length ? `<tr><th>Aircraft</th><th>Flights</th><th>Hours</th><th>Last flown</th></tr>` + ent.map(([k,v]) => `<tr><td>${esc(k)}</td><td class="n">${v.n}</td><td class="n">${v.h.toFixed(1)}</td><td>${esc(nice(parse(v.last)))}</td></tr>`).join("") : `<tr><td>No flights yet</td></tr>`;
+}
+
+function fillDatalists(){
+  const uniq = k => [...new Set(sorted().map(f => f[k]).filter(Boolean))].slice(0, 30);
+  $("dl_type").innerHTML = uniq("type").map(v => `<option value="${esc(v)}">`).join("");
+  $("dl_ident").innerHTML = uniq("ident").map(v => `<option value="${esc(v)}">`).join("");
+}
+
+// ---------- form ----------
+const FIELDS = ["date","type","ident","cls","from","to","route",...TIMES.map(t=>t[0]),...COUNTS.map(c=>c[0]),"cfi","rmk"];
+let editing = null;
+function openForm(f){
+  editing = f || null;
+  $("dlgTitle").textContent = f ? "Edit flight" : "New flight";
+  $("delBtn").hidden = !f; $("err").hidden = true; delConfirm = false; $("delBtn").textContent = "Delete";
+  const last = sorted()[0];
+  FIELDS.forEach(k => { const el = $("f_"+k); el.value = f ? (f[k] ?? "") : ""; });
+  if(!f){ $("f_date").value = ymd(today()); if(last){ $("f_type").value = last.type || ""; $("f_ident").value = last.ident || ""; $("f_cls").value = last.cls || "ASEL"; $("f_from").value = last.to || ""; } else $("f_cls").value = "ASEL"; }
+  $("dlg").showModal();
+  $("dlg").scrollTop = 0;
+}
+$("addBtn").addEventListener("click", () => openForm());
+$("cancelBtn").addEventListener("click", () => $("dlg").close());
+$("list").addEventListener("click", e => { const b = e.target.closest(".fl"); if(b) openForm(flights.find(f => f.id === b.dataset.id)); });
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = {}; FIELDS.forEach(k => { const v = $("f_"+k).value.trim(); f[k] = v; });
+  [...TIMES, ...COUNTS].forEach(([k]) => { f[k] = f[k] === "" ? 0 : Number(f[k]); });
+  const err = m => { $("err").textContent = m; $("err").hidden = false; };
+  if(!f.date) return err("Add the date.");
+  if(!(f.total > 0 || f.sim > 0 || f.ground > 0)) return err("Add total time (or sim/ground time).");
+  for(const k of ["pic","dual","solo","sic","xc","night","actual","hood"]) if(f[k] > f.total + 1e-9) return err(`${TIMES.find(t=>t[0]===k)[1]} can't be more than total time.`);
+  if([...TIMES,...COUNTS].some(([k]) => f[k] < 0)) return err("Numbers can't be negative.");
+  f.id = editing ? editing.id : "f" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  f.created = editing ? (editing.created || Date.now()) : Date.now();
+  $("saveBtn").disabled = true;
+  try{ await store.saveFlight(f); $("dlg").close(); toast(editing ? "Flight updated" : "Flight saved"); }
+  catch(x){ err("Couldn't save. Check your connection and try again."); }
+  finally{ $("saveBtn").disabled = false; }
+});
+let delConfirm = false;
+$("delBtn").addEventListener("click", async () => {
+  if(!editing) return;
+  if(!delConfirm){ delConfirm = true; $("delBtn").textContent = "Tap again to delete"; return; }
+  try{ await store.deleteFlight(editing.id); $("dlg").close(); toast("Flight deleted"); }catch(x){ $("err").textContent = "Couldn't delete."; $("err").hidden = false; }
+});
+
+// settings
+["frDate","medDate"].forEach(id => $(id).addEventListener("change", () => {
+  const s = Object.assign({}, settings, {fr: $("frDate").value || "", med: $("medDate").value || ""});
+  store && store.saveSettings(s).catch(() => toast("Couldn't save the date"));
+}));
+
+// tabs
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(x => x.setAttribute("aria-selected", x===b));
+  ["home","flights","totals"].forEach(s => $(s).hidden = s !== b.dataset.tab);
+}));
+$("q").addEventListener("input", renderList);
+
+// ---------- CSV ----------
+const CSV_COLS = ["date","type","ident","cls","from","to","route",...TIMES.map(t=>t[0]),...COUNTS.map(c=>c[0]),"cfi","rmk"];
+const CSV_HEAD = ["Date","Aircraft","Ident","Cat/class","From","To","Route",...TIMES.map(t=>t[1]),...COUNTS.map(c=>c[1]),"Instructor","Remarks"];
+function toCSV(){
+  const q = v => { let s = String(v ?? ""); if(/^[=+\-@]/.test(s)) s = "'" + s; return `"${s.replace(/"/g,'""')}"`; };
+  return [CSV_HEAD.map(q).join(",")].concat(sorted().map(f => CSV_COLS.map(k => q(f[k])).join(","))).join("\n");
+}
+$("csvBtn").addEventListener("click", async () => {
+  if(!flights.length) return toast("No flights to export");
+  const name = `logbook-${ymd(today())}.csv`, blob = new Blob([toCSV()], {type:"text/csv"});
+  const mark = () => { settings = Object.assign({}, settings, {lastBackup: ymd(today())}); store.saveSettings(settings); connect(); };
+  try{
+    const file = new File([blob], name, {type:"text/csv"});
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:"Pilot logbook backup"}); mark(); return; }
+  }catch(e){ if(e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000); mark(); toast("Backup saved");
+});
+function parseCSV(text){
+  const rows = []; let row = [], cell = "", q = false;
+  for(let i = 0; i < text.length; i++){ const c = text[i];
+    if(q){ if(c === '"'){ if(text[i+1] === '"'){ cell += '"'; i++; } else q = false; } else cell += c; }
+    else if(c === '"') q = true; else if(c === ","){ row.push(cell); cell = ""; }
+    else if(c === "\n" || c === "\r"){ if(c === "\r" && text[i+1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c; }
+  if(cell || row.length){ row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+$("impBtn").addEventListener("click", () => $("impFile").click());
+$("impFile").addEventListener("change", async e => {
+  const file = e.target.files[0]; e.target.value = ""; if(!file) return;
+  const rows = parseCSV(await file.text()); if(rows.length < 2) return toast("No rows found");
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const idx = CSV_HEAD.map(h => head.indexOf(h.toLowerCase()));
+  if(idx[0] < 0) return toast("CSV needs a Date column (use this app's export format)");
+  let ok = 0;
+  for(const r of rows.slice(1)){
+    const f = {}; CSV_COLS.forEach((k,i) => { let v = idx[i] >= 0 ? (r[idx[i]] || "").trim() : ""; if(v.startsWith("'")) v = v.slice(1); f[k] = v; });
+    const d = new Date(f.date); if(!/^\d{4}-\d{2}-\d{2}$/.test(f.date)){ if(isNaN(d)) continue; f.date = ymd(d); }
+    [...TIMES,...COUNTS].forEach(([k]) => f[k] = Number(f[k]) || 0);
+    f.id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); f.created = Date.now();
+    try{ await store.saveFlight(f); ok++; }catch(x){}
+  }
+  toast(`Imported ${ok} flight${ok===1?"":"s"}`);
+});
+
+// ---------- scan paper logbook ----------
+let scanCtl = null, scanned = [];
+const maxImgs = 4, KEY = "pilotlog.apikey", MODEL = "claude-sonnet-5-5";
+const getKey = () => { try{ return localStorage.getItem(KEY) || ""; }catch(e){ return ""; } };
+$("maxImgs").textContent = maxImgs;
+const SCAN_KEYS = ["date","type","ident","cls","from","to","route","total","pic","dual","solo","sic","xc","night","actual","hood","sim","ground","dayLdg","nightLdg","appr","holds","cfi","rmk"];
+const SCAN_LABELS = {date:"Date",type:"Aircraft",ident:"Ident",cls:"Cat/class",from:"From",to:"To",route:"Route",total:"Total",pic:"PIC",dual:"Dual rcvd",solo:"Solo",sic:"SIC",xc:"XC",night:"Night",actual:"Actual inst",hood:"Hood",sim:"Sim/FTD",ground:"Ground",dayLdg:"Day ldg",nightLdg:"Night ldg",appr:"Approaches",holds:"Holds",cfi:"Instructor",rmk:"Remarks"};
+const NUMS = new Set([...TIMES.map(t=>t[0]), ...COUNTS.map(c=>c[0])]);
+
+function scanPrompt(year, cls){
+  return `These photos show pages of a pilot's handwritten paper logbook (US FAA style, e.g. Jeppesen or ASA). Usually both facing pages are in one photo: the left page has date, aircraft make/model, ident, from, to, approaches/landings; the right page continues the SAME rows with times and remarks. Match rows across the two pages by position. If several photos are given, they are separate spreads; read each.
+
+Transcribe every flight row exactly as written. Do not invent anything. Skip rows that are blank, and skip "Totals this page", "Amount forwarded" and "Totals to date" rows (but report the page total if one is written).
+
+Rules:
+- Dates: output YYYY-MM-DD. If the year is not written on the row, use the year written at the top of the page or column; if none, use ${year}. Carry a month forward from the row above when only the day is written.
+- Times are decimal hours (1.3). If written as hours and minutes, or with the tenths in a separate small column (1 | 3), convert to 1.3.
+- Landings: dayLdg and nightLdg as whole numbers. If only a single "landings" column exists, put it in dayLdg unless the row is marked night.
+- Category/class: use ASEL, AMEL, ASES, AMES, Helicopter, Glider or Sim/FTD if written; otherwise "${cls}". A flight in a simulator or FTD goes in "sim", not "total".
+- Ditto marks (" or 〃) repeat the value above.
+- Blank cells are 0 for numbers and "" for text.
+- List in "unsure" the field names on that row you could not read confidently.
+
+Reply with ONLY this JSON:
+{"flights":[{"date":"2019-04-12","type":"C172","ident":"N12345","cls":"ASEL","from":"KLOT","to":"KDPA","route":"","total":1.3,"pic":0,"dual":1.3,"solo":0,"sic":0,"xc":0,"night":0,"actual":0,"hood":0.4,"sim":0,"ground":0,"dayLdg":4,"nightLdg":0,"appr":0,"holds":0,"cfi":"J. Smith 1234567CFI","rmk":"Steep turns, stalls","unsure":["rmk"]}],"pageTotals":[{"photo":1,"total":12.4}],"note":"anything the pilot should know, e.g. a row that was cut off"}`;
+}
+
+function openScan(){
+  if(!store) return toast("Your logbook is still loading");
+  $("scanYear").value = $("scanYear").value || today().getFullYear();
+  resetScan(); $("scanDlg").showModal(); $("scanDlg").scrollTop = 0;
+  showKeyStep();
+}
+function resetScan(){ scanned = []; $("review").innerHTML = ""; $("thumbs").innerHTML = ""; $("scanStatus").hidden = true; $("pageCheck").hidden = true; $("scanFoot").hidden = true; showKeyStep(); }
+function showKeyStep(){ const has = !!getKey(); $("keyBox").hidden = has; $("scanStep1").hidden = !has; }
+$("saveKey").addEventListener("click", () => {
+  const k = $("apiKey").value.trim();
+  if(!/^sk-ant-/.test(k)) return scanStatus("That doesn't look like an Anthropic API key. It starts with sk-ant-.", true);
+  try{ localStorage.setItem(KEY, k); }catch(e){ return scanStatus("Couldn't save the key on this phone.", true); }
+  $("apiKey").value = ""; $("scanStatus").hidden = true; showKeyStep(); toast("Key saved on this phone");
+});
+$("forgetKey").addEventListener("click", () => { try{ localStorage.removeItem(KEY); }catch(e){} showKeyStep(); toast("Key removed"); });
+function scanStatus(m, bad){ const s = $("scanStatus"); s.textContent = m; s.hidden = false; s.className = "status" + (bad ? " bad" : ""); }
+$("scanBtn").addEventListener("click", openScan);
+$("scanBtn2").addEventListener("click", openScan);
+$("scanClose").addEventListener("click", () => { scanCtl?.abort(); $("scanDlg").close(); });
+$("shootBtn").addEventListener("click", () => $("scanFile").click());
+$("againBtn").addEventListener("click", resetScan);
+$("stopBtn").addEventListener("click", () => scanCtl?.abort());
+
+$("scanFile").addEventListener("change", async e => {
+  let files = [...e.target.files]; e.target.value = "";
+  if(!files.length) return;
+  if(files.length > maxImgs){ files = files.slice(0, maxImgs); toast(`Reading the first ${maxImgs} photos`); }
+  $("thumbs").innerHTML = "";
+  files.forEach(f => { const img = document.createElement("img"); img.alt = "Logbook photo"; img.src = URL.createObjectURL(f); $("thumbs").append(img); });
+  $("scanStep1").hidden = true;
+  scanStatus(`Reading ${files.length} photo${files.length>1?"s":""}… handwriting takes a minute or two.`);
+  $("scanFoot").hidden = false; $("stopBtn").hidden = false; $("importBtn").disabled = true; $("againBtn").disabled = true; $("scanCount").textContent = "";
+  scanCtl = new AbortController();
+  try{
+    const res = await readPages(files, scanPrompt(Number($("scanYear").value) || today().getFullYear(), $("scanCls").value), scanCtl.signal);
+    const rows = Array.isArray(res?.flights) ? res.flights : [];
+    scanned = rows.map(cleanRow).filter(Boolean);
+    if(!scanned.length){ scanStatus("No flight rows found. Try a sharper, flatter photo with both pages in view.", true); }
+    else {
+      const unsure = scanned.reduce((a,r) => a + (r.unsure.length ? 1 : 0), 0);
+      scanStatus(`Found ${scanned.length} flight${scanned.length>1?"s":""}. Check them against the paper${unsure?`; ${unsure} ${unsure>1?"have":"has"} fields marked in amber`:""}. Untick any you don't want.`);
+      const pt = (Array.isArray(res.pageTotals) ? res.pageTotals : []).map(p => Number(p.total)).filter(x => x > 0);
+      const got = scanned.reduce((a,r) => a + r.total, 0);
+      if(pt.length){ const want = pt.reduce((a,b) => a+b, 0), okk = Math.abs(want - got) < 0.05;
+        $("pageCheck").hidden = false; $("pageCheck").className = "status" + (okk ? "" : " bad");
+        $("pageCheck").textContent = okk ? `Page total ${want.toFixed(1)} matches the rows read.` : `Page total on paper is ${want.toFixed(1)}, rows read add up to ${got.toFixed(1)}. Something was misread or cut off.`; }
+      if(res.note) scanStatus($("scanStatus").textContent + " Note: " + String(res.note));
+    }
+    renderReview();
+  }catch(err){
+    const c = err && err.code;
+    const msg = {cancelled:"Stopped.", auth:"Anthropic didn't accept the API key. Remove it and enter it again.", credit:"Your Anthropic account is out of credit or over its spend limit.", rate:"Too many requests right now. Try again in a minute.", busy:"Claude is busy right now. Try again in a minute.", offline:"No internet connection. Scanning needs a connection; your logbook still works offline.", image:"That photo couldn't be opened. Try another photo.", json:"The page couldn't be read cleanly. Try again with a clearer, flatter photo."}[c] || ("Something went wrong reading the photo." + (err && err.detail ? " " + err.detail : " Try again."));
+    scanStatus(msg, c !== "cancelled");
+  }finally{ $("stopBtn").hidden = true; $("againBtn").disabled = false; updateScanCount(); }
+});
+
+function cleanRow(r){
+  if(!r || typeof r !== "object") return null;
+  const o = {};
+  SCAN_KEYS.forEach(k => { const v = r[k]; o[k] = NUMS.has(k) ? Math.max(0, Number(v) || 0) : String(v ?? "").trim(); });
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(o.date)){ const d = new Date(o.date); o.date = isNaN(d) ? "" : ymd(d); }
+  o.unsure = Array.isArray(r.unsure) ? r.unsure.map(String).filter(k => SCAN_KEYS.includes(k)) : [];
+  if(!o.date) o.unsure.push("date");
+  if(!(o.total > 0 || o.sim > 0 || o.ground > 0)) o.unsure.push("total");
+  o.dup = flights.some(f => f.date === o.date && (f.ident||"").toUpperCase() === o.ident.toUpperCase() && Math.abs(n(f.total) - o.total) < 0.05 && o.total > 0);
+  o.keep = !o.dup && !!o.date && (o.total > 0 || o.sim > 0 || o.ground > 0);
+  return o;
+}
+
+function renderReview(){
+  $("review").innerHTML = scanned.map((r, i) => {
+    const route = [r.from, r.to].filter(Boolean).join(" → ") || "Local";
+    const flags = [r.dup ? "Already in your logbook" : "", r.unsure.length ? "Check: " + r.unsure.map(k => SCAN_LABELS[k] || k).join(", ") : ""].filter(Boolean).join(" · ");
+    const inputs = SCAN_KEYS.map(k => `<label${k==="rmk"||k==="route"?' class="wide"':""}>${SCAN_LABELS[k]}<input data-i="${i}" data-k="${k}" ${k==="date"?'type="date"':NUMS.has(k)?'type="number" inputmode="decimal" min="0" step="0.1"':""} value="${esc(r[k])}"${r.unsure.includes(k)?' class="unsure"':""}></label>`).join("");
+    return `<div class="rv${r.dup?" dup":""}"><div class="top"><input type="checkbox" data-keep="${i}" ${r.keep?"checked":""} aria-label="Import this flight"><span class="r">${esc(r.date)} · ${esc(route)}<br><span class="m">${esc([r.type, r.ident].filter(Boolean).join(" · "))}</span></span><span class="t">${r.total.toFixed(1)}</span></div>${flags?`<div class="flag">${esc(flags)}</div>`:""}<details${r.unsure.length?" open":""}><summary>Edit details</summary><div class="g">${inputs}</div></details></div>`;
+  }).join("");
+  updateScanCount();
+}
+$("review").addEventListener("input", e => {
+  const el = e.target; if(el.dataset.keep != null){ scanned[+el.dataset.keep].keep = el.checked; return updateScanCount(); }
+  const r = scanned[+el.dataset.i]; if(!r) return; const k = el.dataset.k;
+  r[k] = NUMS.has(k) ? Math.max(0, Number(el.value) || 0) : el.value.trim();
+  el.classList.remove("unsure"); r.unsure = r.unsure.filter(x => x !== k);
+  if(k === "total"){ const t = el.closest(".rv").querySelector(".t"); t.textContent = r.total.toFixed(1); }
+  updateScanCount();
+});
+$("review").addEventListener("change", e => { if(e.target.dataset.keep != null){ scanned[+e.target.dataset.keep].keep = e.target.checked; updateScanCount(); } });
+function updateScanCount(){
+  const k = scanned.filter(r => r.keep);
+  $("scanCount").textContent = scanned.length ? `${k.length} of ${scanned.length} selected · ${k.reduce((a,r)=>a+r.total,0).toFixed(1)} h` : "";
+  $("importBtn").disabled = !k.length; $("importBtn").textContent = k.length ? `Save ${k.length} flight${k.length>1?"s":""}` : "Save flights";
+}
+$("importBtn").addEventListener("click", async () => {
+  const keep = scanned.filter(r => r.keep);
+  const bad = keep.filter(r => !r.date || !(r.total > 0 || r.sim > 0 || r.ground > 0));
+  if(bad.length) return scanStatus(`${bad.length} selected flight${bad.length>1?"s need":" needs"} a date and a time. Fix or untick ${bad.length>1?"them":"it"}.`, true);
+  $("importBtn").disabled = true; let ok = 0;
+  for(const r of keep){
+    const f = {}; SCAN_KEYS.forEach(k => f[k] = r[k]);
+    if(!f.cls) f.cls = $("scanCls").value;
+    f.rmk = f.rmk; f.source = "paper scan";
+    f.id = "f" + Date.now().toString(36) + Math.random().toString(36).slice(2,8); f.created = Date.now();
+    try{ await store.saveFlight(f); ok++; r.keep = false; r.dup = true; }catch(x){}
+  }
+  toast(`Saved ${ok} flight${ok===1?"":"s"}`);
+  if(ok === keep.length){ resetScan(); scanStatus(`Saved ${ok} flight${ok===1?"":"s"}. Scan the next pages, or close.`); }
+  else { scanStatus(`Saved ${ok} of ${keep.length}. Check your connection and try the rest again.`, true); $("importBtn").disabled = false; }
+});
+
+
+// Shrink each photo so it uploads fast and costs less (about 1600 px on the long side).
+async function shrink(file){
+  let bmp;
+  try{ bmp = await createImageBitmap(file, {imageOrientation:"from-image"}); }
+  catch(e){ const url = URL.createObjectURL(file); bmp = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(e); i.src = url; }); }
+  const w = bmp.width, h = bmp.height, k = Math.min(1, 1600 / Math.max(w, h));
+  const c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  const url = c.toDataURL("image/jpeg", 0.85); return url.slice(url.indexOf(",") + 1);
+}
+function fail(code, detail){ const e = new Error(code); e.code = code; e.detail = detail; return e; }
+function parseJSON(t){
+  try{ return JSON.parse(t); }catch(e){}
+  const m = t.match(/```(?:json)?\s*([\s\S]*?)```/); if(m){ try{ return JSON.parse(m[1]); }catch(e){} }
+  const a = t.indexOf("{"), b = t.lastIndexOf("}"); if(a >= 0 && b > a){ try{ return JSON.parse(t.slice(a, b + 1)); }catch(e){} }
+  throw fail("json");
+}
+async function readPages(files, prompt, signal){
+  if(!navigator.onLine) throw fail("offline");
+  let imgs; try{ imgs = await Promise.all(files.map(shrink)); }catch(e){ throw fail("image"); }
+  const content = imgs.map(d => ({type:"image", source:{type:"base64", media_type:"image/jpeg", data:d}}));
+  content.push({type:"text", text: prompt});
+  let r;
+  try{
+    r = await fetch("https://api.anthropic.com/v1/messages", { method:"POST", signal,
+      headers:{"content-type":"application/json","x-api-key":getKey(),"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body: JSON.stringify({model: MODEL, max_tokens: 16000, messages:[{role:"user", content}]}) });
+  }catch(e){ if(e.name === "AbortError") throw fail("cancelled"); throw fail(navigator.onLine ? "network" : "offline", "Check your connection."); }
+  let body = null; try{ body = await r.json(); }catch(e){}
+  if(!r.ok){
+    const m = body && body.error && body.error.message || "";
+    if(r.status === 401 || r.status === 403) throw fail("auth");
+    if(r.status === 429) throw fail("rate");
+    if(r.status === 529 || r.status >= 500) throw fail("busy");
+    if(/credit|billing|spend/i.test(m)) throw fail("credit");
+    throw fail("api", m.slice(0, 160));
+  }
+  const text = (body.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+  return parseJSON(text);
+}
+function toast(m){ const t = $("toast"); t.textContent = m; t.classList.add("show"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("show"), 2400); }
+
+render();
+connect();
+if("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
+}
+</script>
+</body>
+</html>
